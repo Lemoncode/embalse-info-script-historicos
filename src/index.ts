@@ -61,43 +61,56 @@ async function generateMonthlyAverages(): Promise<PromedioMensualOutput> {
   };
 }
 
+/**
+ * generateMonthlyGlobalAverages
+ *
+ * Esta función recibe los datos mensuales de todos los embalses y extrae
+ * únicamente los datos del año anterior (el año previo al END_YEAR).
+ *
+ * Para cada embalse, filtra las entradas que corresponden al año anterior
+ * y devuelve un array con la medida de agua_actual de cada mes de ese año.
+ *
+ * Ejemplo: si END_YEAR es 2026, la función devuelve los datos de 2025.
+ * Para el embalse "Buendía" devolvería: enero 2025 -> 100, febrero 2025 -> 95, etc.
+ *
+ * @param monthlyData - Diccionario donde la clave es el nombre del embalse y el valor
+ *                      es un array con las entradas mensuales (año, mes, promedio_agua_actual).
+ * @returns Un objeto con metadata (fecha de generación, periodo) y los datos del año anterior por mes.
+ */
 function generateMonthlyGlobalAverages(
   monthlyData: Record<string, PromedioMensualEntry[]>
 ): PromedioAnualPorMesOutput {
+  // El año anterior al año final configurado
+  const previousYear = END_YEAR - 1;
+
+  // Objeto donde almacenaremos el resultado: clave = nombre del embalse, valor = array de datos por mes
   const data: Record<string, PromedioAnualPorMesEntry[]> = {};
 
+  // Iteramos sobre cada embalse y sus entradas mensuales
   for (const [embalse, entries] of Object.entries(monthlyData)) {
-    // Agrupar por mes (1-12), acumular valores
-    const mesSums: Record<number, { sum: number; count: number }> = {};
-
-    for (const entry of entries) {
-      if (!mesSums[entry.mes]) {
-        mesSums[entry.mes] = { sum: 0, count: 0 };
-      }
-      mesSums[entry.mes].sum += entry.promedio_agua_actual;
-      mesSums[entry.mes].count++;
-    }
-
-    // Convertir a array ordenado por mes
-    data[embalse] = Object.keys(mesSums)
-      .map(Number)
-      .sort((a, b) => a - b)
-      .map((mes) => ({
-        mes,
-        promedio_agua_actual:
-          Math.round((mesSums[mes].sum / mesSums[mes].count) * 100) / 100,
+    // Filtramos solo las entradas que pertenecen al año anterior
+    data[embalse] = entries
+      .filter((entry) => entry.año === previousYear)
+      // Ordenamos por mes (enero a diciembre)
+      .sort((a, b) => a.mes - b.mes)
+      // Mapeamos al formato de salida, manteniendo el valor original (sin promediar)
+      .map((entry) => ({
+        mes: entry.mes,
+        promedio_agua_actual: entry.promedio_agua_actual,
       }));
   }
 
+  // Log informativo: cuántos embalses se han procesado
   console.log(
-    `[Anual por mes] Completado: ${Object.keys(data).length} embalses`
+    `[Anual por mes] Completado: ${Object.keys(data).length} embalses (año ${previousYear})`
   );
 
+  // Devolvemos el resultado con metadata y los datos del año anterior
   return {
     metadata: {
       generatedAt: new Date().toISOString(),
-      periodoInicio: `${START_YEAR}-${String(START_MONTH).padStart(2, "0")}`,
-      periodoFin: `${END_YEAR}-${String(END_MONTH).padStart(2, "0")}`,
+      periodoInicio: `${previousYear}-01`,
+      periodoFin: `${previousYear}-12`,
     },
     data,
   };
